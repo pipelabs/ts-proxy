@@ -146,7 +146,7 @@ On first run without `TS_AUTHKEY`, the process prints a Tailscale authentication
 
 The `tsnet-state` directory should be persisted across restarts so the proxy keeps the same Tailscale identity.
 
-The process exits with status 1 when the Tailscale backend reaches `NeedsLogin`, `NeedsMachineAuth` or `Stopped`, which happens when the device is deleted from the admin console or its key expires. Run it under a supervisor (Kubernetes, systemd `Restart=always`, Docker `--restart`) with an auth key set so it re-registers on restart.
+The process exits with status 1 when the Tailscale backend reaches `NeedsLogin`, `NeedsMachineAuth` or `Stopped`, which happens when the device is deleted from the admin console or its key expires. Run it under a supervisor (Kubernetes, systemd `Restart=always`, Docker `--restart`) with a reusable auth key or an OAuth client secret set so it re-registers on restart. A one-time auth key is spent on first registration and is rejected on the restart, so the proxy crash-loops instead.
 
 ## Mapping Examples
 
@@ -213,7 +213,7 @@ go build ./...
 
 ### Process Exits With `tailscale node is NeedsLogin`
 
-The node was removed from the Tailnet or its key expired. With `TS_PROXY_AUTH_KEY` set, a restart re-registers it. Without a key, the next run prints a login URL. An OAuth client secret with `TS_PROXY_AUTH_EPHEMERAL=true` avoids key expiry and removes the node automatically when the proxy stops.
+The node was removed from the Tailnet or its key expired. With `TS_PROXY_AUTH_KEY` set to a reusable auth key or an OAuth client secret, a restart re-registers it. A one-time key that has already been used is rejected. Without a key, the next run prints a login URL. An OAuth client secret with `TS_PROXY_AUTH_EPHEMERAL=true` avoids key expiry and removes the node automatically when the proxy stops.
 
 ### Hostname Changed
 
