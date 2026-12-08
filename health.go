@@ -53,24 +53,28 @@ func (s *Server) watchBackendState(ctx context.Context) error {
 		return fmt.Errorf("failed to create Tailscale local client: %w", err)
 	}
 
-	watcher, err := localClient.WatchIPNBus(ctx, ipn.NotifyInitialState|ipn.NotifyNoPrivateKeys)
+	watchCtx, cancel := context.WithCancel(ctx)
+	watcher, err := localClient.WatchIPNBus(watchCtx, ipn.NotifyInitialState|ipn.NotifyNoPrivateKeys)
 	if err != nil {
+		cancel()
 		return fmt.Errorf("failed to watch Tailscale backend state: %w", err)
 	}
+	s.stopWatch = cancel
 
 	s.wg.Add(1)
 	go func() {
 		defer s.wg.Done()
+		defer cancel()
 		defer watcher.Close()
 
 		for {
 			notify, err := watcher.Next()
 			if err != nil {
-				if ctx.Err() != nil {
+				if watchCtx.Err() != nil {
 					return
 				}
 				s.backend.set(ipn.NoState, err)
-				s.fail(fmt.Errorf("Tailscale backend state watch ended: %w", err))
+				s.fail(fmt.Errorf("tailscale backend state watch ended: %w", err))
 				return
 			}
 
@@ -92,16 +96,25 @@ func (s *Server) watchBackendState(ctx context.Context) error {
 	return nil
 }
 
+// fatalChan creates the fatal channel on first use, so a zero-value Server
+// still delivers fatal errors.
+func (s *Server) fatalChan() chan error {
+	s.fatalOnce.Do(func() {
+		s.fatal = make(chan error, 1)
+	})
+	return s.fatal
+}
+
 // fail records the first fatal error; later ones are dropped.
 func (s *Server) fail(err error) {
 	select {
-	case s.fatal <- err:
+	case s.fatalChan() <- err:
 	default:
 	}
 }
 
 func (s *Server) Fatal() <-chan error {
-	return s.fatal
+	return s.fatalChan()
 }
 
 func (s *Server) startHealthServer(ctx context.Context) error {

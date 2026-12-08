@@ -110,7 +110,7 @@ func TestHealthzBeforeFirstNotificationIsUnavailable(t *testing.T) {
 }
 
 func TestFailKeepsOnlyFirstError(t *testing.T) {
-	server := &Server{fatal: make(chan error, 1)}
+	server := &Server{}
 	server.fail(errors.New("first"))
 	server.fail(errors.New("second"))
 
@@ -123,5 +123,19 @@ func TestFailKeepsOnlyFirstError(t *testing.T) {
 	case extra := <-server.Fatal():
 		t.Fatalf("expected no further errors, got %q", extra)
 	default:
+	}
+}
+
+func TestFailOnZeroValueServerIsDelivered(t *testing.T) {
+	server := &Server{}
+	server.fail(errors.New("logged out"))
+
+	select {
+	case err := <-server.Fatal():
+		if err.Error() != "logged out" {
+			t.Fatalf("expected the fatal error, got %q", err)
+		}
+	default:
+		t.Fatal("expected the fatal error to be delivered")
 	}
 }

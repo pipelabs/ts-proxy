@@ -49,7 +49,9 @@ type Server struct {
 	listeners []net.Listener
 	health    *http.Server
 	backend   backendState
+	stopWatch context.CancelFunc
 	fatal     chan error
+	fatalOnce sync.Once
 	wg        sync.WaitGroup
 }
 
@@ -67,7 +69,7 @@ func main() {
 		log.Fatalf("failed to load config: %v", err)
 	}
 
-	server := &Server{config: config, fatal: make(chan error, 1)}
+	server := &Server{config: config}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
@@ -437,6 +439,13 @@ func (s *Server) handleConnection(ctx context.Context, clientConn net.Conn, mapp
 }
 
 func (s *Server) Shutdown() {
+	// The IPN bus watch only ends when its context is cancelled: tsnet.Close
+	// does not close an in-flight watch-ipn-bus stream, so without this
+	// wg.Wait blocks forever when Start fails before ctx is cancelled.
+	if s.stopWatch != nil {
+		s.stopWatch()
+	}
+
 	if s.health != nil {
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
